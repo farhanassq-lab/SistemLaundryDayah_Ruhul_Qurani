@@ -9,8 +9,8 @@
   <link rel="preload" as="image" href="./assets/landing/masjid-senja.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&family=Instrument+Serif:ital@0;1&family=Amiri:wght@400;700&family=Great+Vibes&family=Playfair+Display:ital,wght@0,700;0,900;1,600&family=Special+Elite&display=swap">
-  <link rel="stylesheet" href="./landing.css?v=20261207t">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&family=Instrument+Serif:ital@0;1&family=Amiri:wght@400;700&family=Great+Vibes&family=Playfair+Display:ital,wght@0,700;0,900;1,600&family=Special+Elite&family=Caveat:wght@700&family=Space+Mono:wght@400;700&display=swap">
+  <link rel="stylesheet" href="./landing.css?v=20261207u">
 </head>
 <body>
   <header class="bar">
@@ -122,15 +122,46 @@
         <h2 class="reveal">Laundry Management <em>RQ</em></h2>
         <div class="orn" aria-hidden="true"><i></i><svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="M0-48 14-34H34V-14L48 0 34 14V34H14L0 48-14 34H-34V14L-48 0-34-14V-34H-14Z"/></svg><i></i></div>
         <p class="jelas reveal">Setiap kantong pakaian tercatat dengan nomor kartu, dari kamar sampai kembali ke kamar.</p>
-        <figure class="kartu reveal" aria-label="Contoh kartu isian bernomor">
-          <div class="isi">
-            <p class="kop">KARTU ISIAN LAUNDRY<span>No. 0001</span></p>
-            <dl><div><dt>Nama</dt><dd></dd></div><div><dt>Kamar</dt><dd></dd></div><div><dt>Baju</dt><dd></dd></div><div><dt>Sarung</dt><dd></dd></div><div><dt>Lainnya</dt><dd></dd></div></dl>
+        <figure class="kartu" id="kartu" aria-label="Contoh Kartu Laundry Santri yang sudah terisi: 25 potong, 5,5 kg, bukti serah nomor 100001">
+          <p class="tahap" aria-live="polite"><b id="tahap-no">✓</b><span id="tahap-teks">Contoh kartu yang sudah terisi</span></p>
+          <div class="lembar" aria-hidden="true">
+            <div class="isi">
+              <div class="kk"><img src="./assets/landing/logo-ruhul-qurani.png" alt=""><p><small>DAYAH RUHUL QUR’ANI</small>Kartu Laundry <em>Santri</em></p><p class="seri"><small>NOMOR SERI</small>Nº <b>100001</b></p></div>
+              <div class="renda"></div>
+              <p class="baris"><small>NAMA</small><span class="garis"><span class="w">Ahmad Fauzan</span></span></p>
+              <p class="baris hari"><small>HARI</small><u></u> Minggu <u><span class="w">✓</span></u> Kamis <span class="tgl"><small>TGL</small><u><span class="w">1</span></u><u><span class="w">9</span></u>/<u><span class="w">1</span></u><u><span class="w">1</span></u>/20<u><span class="w">2</span></u><u><span class="w">6</span></u></span></p>
+              <p class="judul"><b>RINCIAN PAKAIAN</b> <em>tulis sendiri · sarung pembungkus ikut dihitung</em></p>
+              <div class="dua"><ol class="kol"><li class="th"><i>NO</i><span>JENIS PAKAIAN</span><em>JML</em></li><li><i>1</i><span><span class="w">Kemeja</span></span><em><u></u><u><span class="w">3</span></u></em></li><li><i>2</i><span><span class="w">Kaos</span></span><em><u></u><u><span class="w">4</span></u></em></li><li><i>3</i><span><span class="w">Baju koko</span></span><em><u></u><u><span class="w">2</span></u></em></li><li><i>4</i><span><span class="w">Celana</span></span><em><u></u><u><span class="w">3</span></u></em></li><li><i>5</i><span><span class="w">Sarung</span></span><em><u></u><u><span class="w">3</span></u></em></li><li><i>6</i><span><span class="w">Peci</span></span><em><u></u><u><span class="w">1</span></u></em></li><li><i>7</i><span><span class="w">Handuk</span></span><em><u></u><u><span class="w">1</span></u></em></li><li><i>8</i><span><span class="w">Kaos kaki</span></span><em><u></u><u><span class="w">2</span></u></em></li></ol><ol class="kol"><li class="th"><i>NO</i><span>JENIS PAKAIAN</span><em>JML</em></li><li><i>9</i><span><span class="w">Pakaian dalam</span></span><em><u></u><u><span class="w">3</span></u></em></li><li><i>10</i><span><span class="w">Seragam</span></span><em><u></u><u><span class="w">2</span></u></em></li><li><i>11</i><span><span class="w">Jaket</span></span><em><u></u><u><span class="w">1</span></u></em></li><li><i>12</i><span></span><em><u></u><u></u></em></li><li><i>13</i><span></span><em><u></u><u></u></em></li><li><i>14</i><span></span><em><u></u><u></u></em></li><li><i>15</i><span></span><em><u></u><u></u></em></li><li><i>16</i><span></span><em><u></u><u></u></em></li></ol></div>
+              <div class="jumlah"><p>Jumlah <em>keseluruhan</em><small>Total semua rincian · disalin laundry ke sistem</small></p><p class="kotak"><u><span class="w">2</span></u><u><span class="w">5</span></u><small>POTONG</small></p></div>
+              <div class="bawah">
+                <p class="ttd"><span class="garis"><span class="w">Ahmad F.</span></span><em>Tanda tangan santri</em></p>
+                <p class="berat"><small>DIISI LAUNDRY · BERAT</small><u><span class="w">5</span></u>,<u><span class="w">5</span></u> <small>KG</small></p>
+                <p class="cap">NUR<br>BERSIH<br>LAUNDRY<br>19·11</p>
+              </div>
+            </div>
+            <div class="potong"><i class="gunting">✂</i><span>SOBEK · BUKTI SERAH UNTUK SANTRI</span></div>
+            <div class="stub">
+              <p class="tegak">Bukti serah</p>
+              <p><small>NOMOR SERI</small><span class="garis seri-b">100001</span></p>
+              <p class="lebar"><small>NAMA</small><span class="garis"><span class="w">Ahmad Fauzan</span></span></p>
+              <p><small>HARI / TGL</small><span class="garis"><span class="w">Kamis 19/11</span></span></p>
+              <p><small>JUMLAH</small><span class="jml"><u><span class="w">2</span></u><u><span class="w">5</span></u> <small>PT</small></span></p>
+              <p><small>BERAT</small><span class="garis"><span class="w">5,5 kg</span></span></p>
+              <p class="terima"><small>DITERIMA KEMBALI · TGL &amp; PARAF</small><span class="garis"><span class="w balik">22/11 &nbsp;Ahmad F.</span></span></p>
+              <p class="cap kecil">NUR</p>
+            </div>
           </div>
-          <div class="sobek"><span>✂ Bukti serah</span><strong>0001</strong></div>
-          <figcaption>Contoh tampilan kartu</figcaption>
+          <svg class="pena" viewBox="0 0 40 40" aria-hidden="true"><path d="M2 38l4-12L28 4a5 5 0 0 1 8 8L14 34z" fill="#ffc352" stroke="#111a40" stroke-width="2"/><path d="M2 38l4-12 8 8z" fill="#111a40"/></svg>
+          <div class="cocok">
+            <p class="ct">Saat pakaian kembali, santri mencocokkan</p>
+            <div class="banding"><p><small>Di bukti serah</small><b>25</b></p><span class="tanda">=</span><p><small>Dihitung kembali</small><b id="hitung">25</b></p></div>
+            <p class="hasil">✓ Cocok, 25 potong lengkap</p>
+            <p class="kurang">Kalau kurang, lapor ke musyrif dengan nomor <b>100001</b>.</p>
+          </div>
+          <button class="ulang" type="button" id="ulang">↻ Putar animasinya</button>
+          <figcaption>Contoh isian. Nama dan angka hanya contoh.</figcaption>
         </figure>
-        <ol class="jalan"><li class="reveal"><b>1</b><div><h3>Ambil kartu</h3><p>Santri mengambil kartu bernomor di asrama, menulis nama dan rincian pakaian, lalu menyobek bukti serah.</p></div></li><li class="reveal"><b>2</b><div><h3>Dijemput laundry</h3><p>Minggu atau Kamis, petugas mengetik nomor kartu, jumlah potong, dan berat. Satu kamar sekaligus.</p></div></li><li class="reveal"><b>3</b><div><h3>Dicuci</h3><p>Kantong otomatis masuk daftar Dicuci, lalu pindah ke Antar pada jadwal berikutnya.</p></div></li><li class="reveal"><b>4</b><div><h3>Diantar ke kamar</h3><p>Dua kali gagal serah, kantong dititipkan ke musyrif beserta nama penerimanya.</p></div></li><li class="reveal"><b>5</b><div><h3>Ada yang kurang?</h3><p>Musyrif melapor memakai nomor bukti serah dan mendapat nomor tiket.</p></div></li></ol>
+        <ol class="jalan"><li class="reveal"><b>1</b><div><h3>Ambil kartu</h3><p>Santri mengambil kartu bernomor di asrama, menulis nama, rincian pakaian, dan jumlah keseluruhan.</p></div></li><li class="reveal"><b>2</b><div><h3>Dijemput laundry</h3><p>Minggu atau Kamis, petugas mengetik nomor kartu, jumlah potong, dan berat, satu kamar sekaligus. Bukti serah disobek untuk santri.</p></div></li><li class="reveal"><b>3</b><div><h3>Dicuci</h3><p>Kantong otomatis masuk daftar Dicuci, lalu pindah ke Antar pada jadwal berikutnya.</p></div></li><li class="reveal"><b>4</b><div><h3>Diantar ke kamar</h3><p>Santri mencocokkan jumlahnya dengan bukti serah. Dua kali gagal serah, kantong dititipkan ke musyrif beserta nama penerimanya.</p></div></li><li class="reveal"><b>5</b><div><h3>Ada yang kurang?</h3><p>Musyrif melapor memakai nomor bukti serah dan mendapat nomor tiket.</p></div></li></ol>
       </div>
     </section>
 
@@ -168,6 +199,6 @@
   </main>
 
   <footer>© <span id="year">2026</span> SILAS · Unit Laundry Santri BUD · Dayah Ruhul Qur’ani</footer>
-  <script src="./landing.js?v=20261207t" defer></script>
+  <script src="./landing.js?v=20261207u" defer></script>
 </body>
 </html>
