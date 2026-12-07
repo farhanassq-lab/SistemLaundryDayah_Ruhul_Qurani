@@ -2,6 +2,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { jsPDF } from 'https://esm.sh/jspdf@2.5.2';
 import autoTable from 'https://esm.sh/jspdf-autotable@3.8.4';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './supabase-config.js';
+import { initKelola } from './kelola.js?v=20261207';
+
+const MAX_STAGES = 12;
+const BASE_STAGES = 8;
+const RECORDS_PER_PAGE = 20;
+let kelola;
 
 const configured = Boolean(
   SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY &&
@@ -348,6 +354,10 @@ function wireEvents() {
   $('#inputPeriod').addEventListener('change', () => { populateStageSelect(); loadStageRecords(); });
   $('#inputStage').addEventListener('change', loadStageRecords);
   $('#stageRecordsBody').addEventListener('click', onLaundryRecordAction);
+  $('#recordSearch').addEventListener('input', () => { state.recordPage = 0; renderRecords(); });
+  $('#recordPrev').addEventListener('click', () => { state.recordPage--; renderRecords(); });
+  $('#recordNext').addEventListener('click', () => { state.recordPage++; renderRecords(); });
+  kelola = initKelola({ state, $, escapeHtml, showToast, friendlyError, setBusy, refreshAll, reloadRecords: async () => { await loadStageRecords(); await renderDashboard(); } });
   $('#studentSearch').addEventListener('input', onStudentSearch);
   $('#studentSearch').addEventListener('keydown', (event) => {
     if (event.key === 'Escape') $('#studentSuggestions').classList.add('hidden');
@@ -516,6 +526,7 @@ async function refreshAll() {
     populateIssueStageOptions();
     previewReport();
     renderStudents();
+    kelola.renderMaster();
     renderPeriods();
     renderDashboard();
     await loadReportSettings();
@@ -675,25 +686,46 @@ async function onSaveLaundry(event) {
 async function loadStageRecords() {
   const stageId = $('#inputStage').value;
   const tbody = $('#stageRecordsBody');
-  if (!stageId) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">Pilih tahap laundry.</td></tr>';
-    $('#stageTotals').textContent = '0 catatan · 0 kg';
-    return;
-  }
+  if (state.recordStageId !== stageId) { state.recordPage = 0; $('#recordSearch').value = ''; }
+  state.recordStageId = stageId;
+  state.records = [];
+  if (!stageId) return renderRecords();
   tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">Memuat catatan…</td></tr>';
-  const { data, error } = await state.supabase.from('catatan_laundry').select('*').eq('tahap_id', stageId).order('created_at', {ascending:false}).order('id').limit(20);
-  if ($('#inputStage').value !== stageId) return;
-  if (error) {
+  try {
+    const rows = await readAll(() => state.supabase.from('catatan_laundry').select('*').eq('tahap_id', stageId).order('created_at', { ascending: false }).order('id'));
+    if ($('#inputStage').value !== stageId) return;
+    state.records = rows;
+    renderRecords();
+  } catch (error) {
     tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">${escapeHtml(friendlyError(error))}</td></tr>`;
-    return;
   }
-  const rows = data || [];
-  const totalKg = rows.reduce((sum,row) => sum + Number(row.berat_kg || 0), 0);
-  $('#stageTotals').textContent = `${rows.length} catatan terbaru · ${fmt.format(totalKg)} kg`;
-  tbody.innerHTML = rows.length ? rows.map(row => `<tr><td><div class="person-cell"><span class="mini-avatar">${escapeHtml(initials(row.santri_nama_snapshot))}</span><span><strong>${escapeHtml(row.santri_nama_snapshot)}</strong></span></div></td><td>${escapeHtml(row.jenjang_nama_snapshot)}</td><td>${escapeHtml(row.kamar_nama_snapshot)}</td><td><strong>${fmt.format(Number(row.berat_kg))} kg</strong></td><td>${row.jumlah_pakaian === null ? '<span class="muted">—</span>' : fmtInt.format(row.jumlah_pakaian)}</td><td>${escapeHtml(new Date(row.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}))}</td><td>${state.role === 'admin' ? `<button type="button" class="text-btn danger" data-delete-record="${escapeHtml(row.id)}" data-record-name="${escapeHtml(row.santri_nama_snapshot)}">Hapus</button>` : '—'}</td></tr>`).join('') : '<tr><td colspan="7" class="empty-cell">Belum ada catatan untuk tahap ini.</td></tr>';
+}
+
+function renderRecords() {
+  const tbody = $('#stageRecordsBody');
+  const all = state.records || [];
+  const query = $('#recordSearch').value.trim().toLocaleLowerCase('id-ID');
+  const found = all.filter(row => `${row.santri_nama_snapshot} ${row.kamar_nama_snapshot}`.toLocaleLowerCase('id-ID').includes(query));
+  const pages = Math.max(1, Math.ceil(found.length / RECORDS_PER_PAGE));
+  state.recordPage = Math.min(state.recordPage || 0, pages - 1);
+  const rows = found.slice(state.recordPage * RECORDS_PER_PAGE, (state.recordPage + 1) * RECORDS_PER_PAGE);
+  const closed = state.stages.find(stage => stage.id === state.recordStageId)?.status === 'selesai';
+  const canEdit = state.role === 'admin' || (state.role === 'petugas' && !closed);
+  $('#stageTotals').textContent = `${fmtInt.format(all.length)} catatan · ${fmt.format(all.reduce((sum, row) => sum + Number(row.berat_kg || 0), 0))} kg`;
+  $('#recordPageLabel').textContent = `Halaman ${state.recordPage + 1} dari ${pages}`;
+  $('#recordPrev').disabled = state.recordPage === 0;
+  $('#recordNext').disabled = state.recordPage >= pages - 1;
+  const empty = !state.recordStageId ? 'Pilih tahap laundry.' : all.length ? 'Tidak ada catatan yang cocok.' : 'Belum ada catatan untuk tahap ini.';
+  tbody.innerHTML = rows.length ? rows.map(row => `<tr><td><div class="person-cell"><span class="mini-avatar">${escapeHtml(initials(row.santri_nama_snapshot))}</span><span><strong>${escapeHtml(row.santri_nama_snapshot)}</strong></span></div></td><td>${escapeHtml(row.jenjang_nama_snapshot)}</td><td>${escapeHtml(row.kamar_nama_snapshot)}</td><td><strong>${fmt.format(Number(row.berat_kg))} kg</strong></td><td>${row.jumlah_pakaian === null ? '<span class="muted">—</span>' : fmtInt.format(row.jumlah_pakaian)}</td><td>${escapeHtml(new Date(row.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td><div class="table-actions">${canEdit ? `<button type="button" class="text-btn" data-edit-record="${escapeHtml(row.id)}">Edit</button>` : ''}${state.role === 'admin' ? `<button type="button" class="text-btn danger" data-delete-record="${escapeHtml(row.id)}" data-record-name="${escapeHtml(row.santri_nama_snapshot)}">Hapus</button>` : ''}</div></td></tr>`).join('') : `<tr><td colspan="7" class="empty-cell">${empty}</td></tr>`;
 }
 
 async function onLaundryRecordAction(event) {
+  const edit = event.target.closest('[data-edit-record]');
+  if (edit) {
+    const record = state.records.find(row => String(row.id) === edit.dataset.editRecord);
+    if (record) kelola.openEdit(record);
+    return;
+  }
   const button = event.target.closest('[data-delete-record]');
   if (!button) return;
   const recordId = button.dataset.deleteRecord;
@@ -806,7 +838,7 @@ async function onCreatePeriod(event) {
     return showMessage('#periodMessage', 'Nomor periode baru saja dipakai. Daftar diperbarui, silakan buat periode lagi.', 'error');
   }
   if (error) return showMessage('#periodMessage', friendlyError(error), 'error');
-  showMessage('#periodMessage', `${periodLabel(data)} berhasil dibuat. Selanjutnya tambahkan tahap yang diperlukan (1–8).`, 'success');
+  showMessage('#periodMessage', `${periodLabel(data)} berhasil dibuat. Selanjutnya buat Tahap 1; 8 tahap dijadwalkan otomatis.`, 'success');
   showToast(`${periodLabel(data)} berhasil dibuat.`, 'success', 'Periode dibuat');
   await refreshAll();
   $('#stagePeriod').value = data.id;
@@ -825,7 +857,7 @@ async function onCreateStage(event) {
   const tanggal = $('#stageDate').value;
   const period = state.periods.find(item => item.id === periodId);
   if (!period) return showMessage('#stageMessage', 'Pilih periode yang valid.', 'error');
-  if (!Number.isInteger(nomor) || nomor < 1 || nomor > 8) return showMessage('#stageMessage', 'Nomor tahap harus antara 1 dan 8.', 'error');
+  if (!Number.isInteger(nomor) || nomor < 1 || nomor > MAX_STAGES) return showMessage('#stageMessage', `Nomor tahap harus antara 1 dan ${MAX_STAGES}.`, 'error');
   if (!tanggal) return showMessage('#stageMessage', 'Tanggal laundry wajib diisi.', 'error');
 
   const existingStages = state.stages.filter(stage => stage.periode_id === periodId);
@@ -840,6 +872,12 @@ async function onCreateStage(event) {
 
   if (!isLaundryDay(parseLocalDate(tanggal))) {
     return showMessage('#stageMessage', 'Jadwal laundry hanya hari Minggu dan Kamis. Pilih tanggal yang jatuh pada salah satu hari tersebut.', 'error');
+  }
+
+  if (nomor > BASE_STAGES) {
+    const last = lastStage(existingStages);
+    if (nomor !== Number(last.nomor_tahap) + 1) return showMessage('#stageMessage', `Tahap tambahan harus berurutan. Berikutnya: Tahap ${Number(last.nomor_tahap) + 1}.`, 'error');
+    if (tanggal <= last.tanggal_laundry) return showMessage('#stageMessage', `Tanggal harus setelah Tahap ${last.nomor_tahap} (${dateLabel(last.tanggal_laundry)}).`, 'error');
   }
 
   let rowsToInsert;
@@ -923,20 +961,22 @@ function renderPeriods() {
       <div class="period-card-head">
         <div class="period-card-title">
           <strong>${escapeHtml(periodLabel(period))}</strong>
-          <small>${stages.length} dari 8 tahap dibuat</small>
+          <small>${stages.length} tahap dijadwalkan</small>
         </div>
         <div class="period-card-actions">
-          <span class="pill ${stages.length ? 'pill-blue' : ''}">${stages.length}/8 tahap</span>
+          <span class="pill ${stages.length ? 'pill-blue' : ''}">${stages.length} tahap</span>
+          ${stages.length && Number(lastStage(stages).nomor_tahap) < MAX_STAGES ? `<button type="button" class="btn btn-light btn-sm" data-add-stage="${escapeHtml(period.id)}">＋ Tambah Tahap ${Number(lastStage(stages).nomor_tahap) + 1}</button>` : ''}
         </div>
       </div>
       <div class="period-stages">
-        ${Array.from({ length: 8 }, (_, idx) => {
+        ${Array.from({ length: Math.max(BASE_STAGES, ...stages.map(item => Number(item.nomor_tahap))) }, (_, idx) => {
           const stage = stages.find(item => Number(item.nomor_tahap) === idx + 1);
           return `<div class="period-stage ${stage ? 'stage-created' : 'stage-missing'}">
             <strong>Tahap ${idx + 1}</strong>
             <small>${stage ? escapeHtml(dateLabel(stage.tanggal_laundry)) : 'Belum dibuat'}</small>
             <small>${stage ? (stage.status === 'selesai' ? 'Selesai' : stage.status === 'proses' ? 'Sedang diinput' : 'Belum ditutup') : '—'}</small>
             ${stage && stage.status !== 'selesai' ? `<button type="button" class="stage-delete-btn" data-close-stage="${escapeHtml(stage.id)}">Tutup tahap</button>` : ''}
+            ${stage && state.role === 'admin' && idx + 1 > BASE_STAGES && stage === lastStage(stages) ? `<button type="button" class="stage-delete-btn" data-remove-stage="${escapeHtml(stage.id)}">Batalkan tahap tambahan</button>` : ''}
           </div>`;
         }).join('')}
       </div>
@@ -944,7 +984,42 @@ function renderPeriods() {
   }).join('');
 }
 
+function lastStage(stages) {
+  return stages.reduce((last, item) => (!last || Number(item.nomor_tahap) > Number(last.nomor_tahap) ? item : last), null);
+}
+
+async function addExtraStage(button) {
+  const periodId = button.dataset.addStage;
+  const period = state.periods.find(item => item.id === periodId);
+  const last = lastStage(state.stages.filter(stage => stage.periode_id === periodId));
+  const date = parseLocalDate(last.tanggal_laundry);
+  do date.setDate(date.getDate() + 1); while (!isLaundryDay(date));
+  const tanggal = toLocalISODate(date);
+  const nomor = Number(last.nomor_tahap) + 1;
+  if (!window.confirm(`Tambah Tahap ${nomor} pada ${periodLabel(period)}?\nTanggal: ${weekdayLabel(tanggal)}, ${dateLabel(tanggal)}`)) return;
+  setBusy(button, true, 'Menambahkan…');
+  const { error } = await state.supabase.from('tahap_laundry').insert([{ periode_id: periodId, nomor_tahap: nomor, tanggal_laundry: tanggal, status: 'belum' }]);
+  setBusy(button, false);
+  if (error) return showToast(/check constraint/i.test(error.message) ? 'Database belum diperbarui. Jalankan sql/07_tahap_edit_kamar.sql.' : friendlyError(error), 'error');
+  showToast(`Tahap ${nomor} ditambahkan.`, 'success');
+  await refreshAll();
+}
+
+async function removeExtraStage(button) {
+  if (!window.confirm('Hapus tahap tambahan yang masih kosong ini?')) return;
+  setBusy(button, true, 'Menghapus…');
+  const { error } = await state.supabase.rpc('silas_hapus_tahap_tambahan', { p_id: button.dataset.removeStage });
+  setBusy(button, false);
+  if (error) return showToast(friendlyError(error), 'error');
+  showToast('Tahap tambahan dihapus.', 'success');
+  await refreshAll();
+}
+
 async function onPeriodListAction(event) {
+  const add = event.target.closest('[data-add-stage]');
+  if (add) return addExtraStage(add);
+  const remove = event.target.closest('[data-remove-stage]');
+  if (remove) return removeExtraStage(remove);
   const button = event.target.closest('[data-close-stage]');
   if (!button || !window.confirm('Tutup tahap ini? Catatan tetap tersedia di laporan.')) return;
   setBusy(button, true, 'Menutup…');
@@ -1564,395 +1639,164 @@ function addPdfLogo(doc, dataUrl, x, y, w, h, fallbackLabel) {
   doc.text(lines, x+w/2, y+h/2, {align:'center', baseline:'middle'});
 }
 
-async function createWatermarkLogoDataUrl(sourceDataUrl) {
-  if (!sourceDataUrl) return null;
-  return new Promise(resolve => {
-    const image = new Image();
-    image.onload = () => {
-      try {
-        const maxDimension = 560;
-        const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round((image.naturalWidth || 1) * scale));
-        canvas.height = Math.max(1, Math.round((image.naturalHeight || 1) * scale));
-        const context = canvas.getContext('2d', { willReadFrequently: true });
-        if (!context) return resolve(null);
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-        const data = pixels.data;
-        for (let index = 0; index < data.length; index += 4) {
-          const alpha = data[index + 3];
-          const luminance = 0.299 * data[index] + 0.587 * data[index + 1] + 0.114 * data[index + 2];
-          // Hilangkan latar putih agar watermark hanya berupa siluet logo.
-          if (alpha < 8 || luminance > 244) {
-            data[index + 3] = 0;
-            continue;
-          }
-          data[index] = 25;
-          data[index + 1] = 58;
-          data[index + 2] = 88;
-          data[index + 3] = Math.round(alpha * 0.105);
-        }
-        context.putImageData(pixels, 0, 0);
-        resolve(canvas.toDataURL('image/png'));
-      } catch (error) {
-        console.warn('Watermark logo tidak dapat dibuat:', error);
-        resolve(null);
-      }
-    };
-    image.onerror = () => resolve(null);
-    image.src = sourceDataUrl;
-  });
-}
-
 async function createMonthlyPdf(period, stages, records) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const pageWidth = 297;
-  const pageHeight = 210;
-  const left = 10;
-  const right = 10;
-  const contentWidth = pageWidth - left - right;
+  const pageWidth = 297, margin = 12, contentWidth = pageWidth - margin * 2, tableTop = 55;
   const settings = state.reportSettings || {};
-
-  // Logo RQ berada di kiri, sedangkan logo BUD RQ berada di kanan.
   const rqLogo = settings.logo_dayah_data || state.defaultDayahLogoData || null;
   const budLogo = settings.logo_laundry_data || null;
-  const watermarkLogo = await createWatermarkLogoDataUrl(rqLogo);
-  const reportTitle = safePdfText(settings.judul_laporan || 'REKAPITULASI LAUNDRY SANTRI');
-  const periodNumber = Number(period?.nomor_periode || 0);
-  const stageById = new Map(stages.map(stage => [stage.id, Number(stage.nomor_tahap)]));
-  const stageByNumber = new Map(stages.map(stage => [Number(stage.nomor_tahap), stage]));
-  const generatedAt = new Date().toLocaleString('id-ID', {
-    day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
-  });
-  const missingPieceRecords = records.filter(row =>
-    row.jumlah_pakaian === null || row.jumlah_pakaian === undefined
-  ).length;
+  const dayah = safePdfText(settings.nama_dayah || 'Dayah Ruhul Qur’ani');
+  const title = safePdfText(settings.judul_laporan || 'REKAPITULASI LAUNDRY SANTRI').toLocaleUpperCase('id-ID');
+  const number = Number(period?.nomor_periode || 0);
+  const printed = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const dates = stages.map(s => s.tanggal_laundry).filter(Boolean).sort();
+  const rangeText = dates.length ? `${dateLabel(dates[0])} s.d. ${dateLabel(dates[dates.length - 1])}` : 'Jadwal belum diatur';
+  const navy = [22, 45, 74], ink = [25, 30, 38], grey = [100, 108, 118], line = [150, 158, 168];
+  const stageById = new Map(stages.map(s => [s.id, Number(s.nomor_tahap)]));
 
-  doc.setProperties({
-    title: `${reportTitle} - Periode ${periodNumber}`,
-    subject: `Rekapitulasi laundry santri Periode ${periodNumber}`,
-    author: safePdfText(settings.nama_dayah || 'Dayah Ruhul Qur’ani'),
-    creator: 'SILAS - Sistem Informasi Laundry Santri'
-  });
+  doc.setProperties({ title: `${title} - Periode ${number}`, author: dayah, creator: 'SILAS' });
 
-  function drawRoomHeader(level, room) {
-    // Logo identitas: RQ kiri dan BUD RQ kanan.
-    addPdfLogo(doc, rqLogo, 10, 4.5, 24, 22, 'LOGO\nRQ');
-    addPdfLogo(doc, budLogo, 263, 4.5, 24, 22, 'LOGO\nBUD RQ');
+  const blank = () => ({ kg: 0, pieces: 0, known: 0, missing: 0, count: 0 });
+  const add = (sum, row) => {
+    sum.kg += Number(row.berat_kg || 0);
+    sum.count += 1;
+    if (row.jumlah_pakaian === null || row.jumlah_pakaian === undefined) sum.missing += 1;
+    else { sum.pieces += Number(row.jumlah_pakaian); sum.known += 1; }
+    return sum;
+  };
+  const total = rows => rows.reduce(add, blank());
+  const kgText = sum => `${fmt.format(sum.kg)} kg`;
+  const pcsText = sum => `${sum.known ? fmtInt.format(sum.pieces) : '—'}${sum.missing ? '*' : ''}`;
+  const cellText = rows => rows.length ? `${kgText(total(rows))}\n${pcsText(total(rows))} ptg` : '—';
+  const studentKey = row => row.santri_id || row.santri_nama_snapshot;
 
-    doc.setTextColor(20, 52, 80);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12.2);
-    doc.text(reportTitle.toLocaleUpperCase('id-ID'), pageWidth / 2, 13.2, {
-      align: 'center', maxWidth: 205
-    });
+  // Kop surat, judul, dan keterangan laporan.
+  function header(subtitle, info) {
+    addPdfLogo(doc, rqLogo, margin, 7, 20, 20, 'LOGO\nRQ');
+    addPdfLogo(doc, budLogo, pageWidth - margin - 20, 7, 20, 20, 'LOGO\nBUD RQ');
+    doc.setTextColor(...navy);
+    doc.setFont('times', 'bold');
+    doc.setFontSize(17);
+    doc.text(dayah.toLocaleUpperCase('id-ID'), pageWidth / 2, 14, { align: 'center', maxWidth: 220 });
+    doc.setFont('times', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(...ink);
+    const address = safePdfText(settings.alamat);
+    const contact = safePdfText(settings.kontak);
+    if (address) doc.text(doc.splitTextToSize(address, 220)[0], pageWidth / 2, 20, { align: 'center' });
+    if (contact) doc.text(contact, pageWidth / 2, 24.5, { align: 'center', maxWidth: 220 });
+    doc.setDrawColor(...navy);
+    doc.setLineWidth(0.9);
+    doc.line(margin, 30, pageWidth - margin, 30);
+    doc.setLineWidth(0.25);
+    doc.line(margin, 31.4, pageWidth - margin, 31.4);
 
-    // Ornamen kecil di bawah judul, bukan kop surat.
-    doc.setDrawColor(184, 148, 86);
-    doc.setLineWidth(0.35);
-    doc.line(111, 18.2, 143, 18.2);
-    doc.line(154, 18.2, 186, 18.2);
-    doc.setFillColor(20, 52, 80);
-    doc.circle(pageWidth / 2, 18.2, 1.15, 'F');
-    doc.setDrawColor(184, 148, 86);
-    doc.line(145.8, 18.2, 147.2, 16.9);
-    doc.line(149.8, 16.9, 151.2, 18.2);
-
-    // Informasi di bagian atas hanya memuat jenjang dan kamar.
-    const boxX = 61;
-    const boxY = 22.5;
-    const boxW = 175;
-    const boxH = 10.5;
-    doc.setFillColor(250, 252, 254);
-    doc.setDrawColor(166, 181, 195);
-    doc.setLineWidth(0.22);
-    doc.roundedRect(boxX, boxY, boxW, boxH, 3, 3, 'FD');
-    doc.setDrawColor(185, 195, 205);
-    doc.line(boxX + boxW / 2, boxY + 1.8, boxX + boxW / 2, boxY + boxH - 1.8);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(5.4);
-    doc.setTextColor(91, 105, 119);
-    doc.text('JENJANG', boxX + 7, boxY + 3.7);
-    doc.text('KAMAR', boxX + boxW / 2 + 7, boxY + 3.7);
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.1);
-    doc.setTextColor(25, 48, 70);
-    doc.text(safePdfText(level || '—'), boxX + 7, boxY + 8.2, { maxWidth: 75 });
-    doc.text(safePdfText(room || '—'), boxX + boxW / 2 + 7, boxY + 8.2, { maxWidth: 75 });
-
-    // Siluet RQ dibuat transparan dan diletakkan di belakang tabel.
-    if (watermarkLogo) {
-      try {
-        doc.addImage(watermarkLogo, 'PNG', 103, 61, 91, 91, undefined, 'FAST');
-      } catch (error) {
-        console.warn('Watermark tidak dapat ditambahkan ke PDF:', error);
-      }
-    }
-  }
-
-  function drawFooter(pageNumber, pageCount) {
-    // Catatan data lama yang belum memiliki jumlah pakaian.
-    if (missingPieceRecords > 0) {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(5.1);
-      doc.setTextColor(105, 113, 122);
-      doc.text('* Sebagian catatan lama belum memiliki data jumlah pakaian.', left, 193.2);
-    }
-
-    // Garis footer navy dengan aksen emas.
-    doc.setDrawColor(184, 148, 86);
-    doc.setLineWidth(0.55);
-    doc.line(left, 196.1, pageWidth - right, 196.1);
-    doc.setDrawColor(20, 52, 80);
-    doc.setLineWidth(0.28);
-    doc.line(left, 198.1, 137, 198.1);
-    doc.line(160, 198.1, pageWidth - right, 198.1);
-
-    // Ornamen siluet bangunan/masjid kecil di tengah footer.
-    doc.setFillColor(20, 52, 80);
-    doc.rect(141.5, 197.5, 14, 4.3, 'F');
-    doc.triangle(140.2, 197.5, 148.5, 193.4, 156.8, 197.5, 'F');
-    doc.rect(137.8, 198.3, 2.8, 3.5, 'F');
-    doc.triangle(137.5, 198.3, 139.2, 195.6, 140.9, 198.3, 'F');
-    doc.rect(156.4, 198.3, 2.8, 3.5, 'F');
-    doc.triangle(156.1, 198.3, 157.8, 195.6, 159.5, 198.3, 'F');
-    doc.setFillColor(255, 255, 255);
-    doc.roundedRect(147.1, 199.7, 2.8, 2.1, 1.2, 1.2, 'F');
-    doc.rect(147.1, 200.8, 2.8, 1, 'F');
-    doc.setFillColor(255, 255, 255);
-    doc.rect(143.4, 199.1, 1.1, 1.2, 'F');
-    doc.rect(152.5, 199.1, 1.1, 1.2, 'F');
-
-    // Detail geometris tipis di kedua sudut footer.
-    doc.setDrawColor(184, 148, 86);
-    doc.setLineWidth(0.22);
-    doc.line(10, 198.8, 17, 205.2);
-    doc.line(17, 205.2, 24, 198.8);
-    doc.line(273, 198.8, 280, 205.2);
-    doc.line(280, 205.2, 287, 198.8);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(5.7);
-    doc.setTextColor(65, 78, 91);
-    doc.text(`SILAS · Periode ${periodNumber} · Dicetak ${generatedAt}`, left + 10, 206.1, {
-      maxWidth: 112
-    });
-    doc.text(`Halaman ${pageNumber} dari ${pageCount}`, pageWidth - right, 206.1, {
-      align: 'right'
-    });
-  }
-
-  function formatPieces(value, hasPieces, missingCount) {
-    if (!hasPieces) return missingCount > 0 ? '—*' : '—';
-    return `${fmtInt.format(value)} potong${missingCount > 0 ? '*' : ''}`;
-  }
-
-  function formatStageCell(stageItem) {
-    if (!stageItem || !stageItem.records) return '—';
-    return `${fmt.format(stageItem.kg)} kg\n${formatPieces(stageItem.pieces, stageItem.hasPieces, stageItem.missingPieces)}`;
-  }
-
-  const levels = [...new Set(
-    records.map(row => row.jenjang_nama_snapshot || 'Jenjang belum diisi')
-  )].sort((a, b) => a.localeCompare(b, 'id'));
-
-  if (!levels.length) {
-    drawRoomHeader('—', '—');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont('times', 'bold');
+    doc.setFontSize(12.5);
+    doc.text(title, pageWidth / 2, 38.5, { align: 'center', maxWidth: contentWidth });
     doc.setFontSize(10);
-    doc.setTextColor(45, 60, 75);
-    doc.text('Belum ada catatan laundry pada periode ini.', left + 2, 51);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
-    doc.setTextColor(100, 110, 120);
-    doc.text('Laporan tetap dibuat sebagai dokumentasi periode.', left + 2, 58);
-  } else {
-    let roomSequence = 0;
-
-    for (const level of levels) {
-      const levelRecords = records.filter(row =>
-        (row.jenjang_nama_snapshot || 'Jenjang belum diisi') === level
-      );
-      const rooms = [...new Set(
-        levelRecords.map(row => row.kamar_nama_snapshot || 'Kamar belum diisi')
-      )].sort((a, b) => a.localeCompare(b, 'id'));
-
-      for (const room of rooms) {
-        roomSequence += 1;
-        if (roomSequence > 1) doc.addPage('a4', 'landscape');
-
-        const roomRecords = levelRecords.filter(row =>
-          (row.kamar_nama_snapshot || 'Kamar belum diisi') === room
-        );
-        const students = new Map();
-
-        for (const row of roomRecords) {
-          const studentKey = row.santri_id || `${row.santri_nama_snapshot || 'Tanpa nama'}|${room}`;
-          if (!students.has(studentKey)) {
-            students.set(studentKey, {
-              name: row.santri_nama_snapshot || 'Tanpa nama',
-              stages: {},
-              kg: 0,
-              pieces: 0,
-              hasPieces: false,
-              missingPieces: 0
-            });
-          }
-
-          const student = students.get(studentKey);
-          const stageNo = stageById.get(row.tahap_id);
-          if (stageNo) {
-            if (!student.stages[stageNo]) {
-              student.stages[stageNo] = {
-                kg: 0, pieces: 0, hasPieces: false, missingPieces: 0, records: 0
-              };
-            }
-            const stageItem = student.stages[stageNo];
-            stageItem.kg += Number(row.berat_kg || 0);
-            stageItem.records += 1;
-            if (row.jumlah_pakaian === null || row.jumlah_pakaian === undefined) {
-              stageItem.missingPieces += 1;
-            } else {
-              stageItem.pieces += Number(row.jumlah_pakaian || 0);
-              stageItem.hasPieces = true;
-            }
-          }
-
-          student.kg += Number(row.berat_kg || 0);
-          if (row.jumlah_pakaian === null || row.jumlah_pakaian === undefined) {
-            student.missingPieces += 1;
-          } else {
-            student.pieces += Number(row.jumlah_pakaian || 0);
-            student.hasPieces = true;
-          }
-        }
-
-        const sortedStudents = [...students.values()].sort((a, b) =>
-          a.name.localeCompare(b.name, 'id')
-        );
-        const roomKg = roomRecords.reduce((sum, row) => sum + Number(row.berat_kg || 0), 0);
-        const roomPieces = roomRecords.reduce((sum, row) => {
-          return sum + (row.jumlah_pakaian === null || row.jumlah_pakaian === undefined
-            ? 0 : Number(row.jumlah_pakaian || 0));
-        }, 0);
-        const roomMissingPieces = roomRecords.filter(row =>
-          row.jumlah_pakaian === null || row.jumlah_pakaian === undefined
-        ).length;
-        const roomHasPieces = roomRecords.length > roomMissingPieces;
-
-        const stageTotals = Array.from({ length: 8 }, (_, index) => {
-          const stageNo = index + 1;
-          const stageRows = roomRecords.filter(row => stageById.get(row.tahap_id) === stageNo);
-          if (!stageRows.length) return '—';
-          const stageKg = stageRows.reduce((sum, row) => sum + Number(row.berat_kg || 0), 0);
-          const stageMissing = stageRows.filter(row =>
-            row.jumlah_pakaian === null || row.jumlah_pakaian === undefined
-          ).length;
-          const stageKnown = stageRows.length - stageMissing;
-          const stagePieces = stageRows.reduce((sum, row) => {
-            return sum + (row.jumlah_pakaian === null || row.jumlah_pakaian === undefined
-              ? 0 : Number(row.jumlah_pakaian || 0));
-          }, 0);
-          return `${fmt.format(stageKg)} kg\n${formatPieces(stagePieces, stageKnown > 0, stageMissing)}`;
-        });
-
-        const body = sortedStudents.map((student, index) => [
-          String(index + 1),
-          student.name,
-          ...Array.from({ length: 8 }, (_, stageIndex) =>
-            formatStageCell(student.stages[stageIndex + 1])
-          ),
-          `${fmt.format(student.kg)} kg`,
-          formatPieces(student.pieces, student.hasPieces, student.missingPieces)
-        ]);
-
-        body.push([
-          '',
-          'TOTAL KAMAR',
-          ...stageTotals,
-          `${fmt.format(roomKg)} kg`,
-          formatPieces(roomPieces, roomHasPieces, roomMissingPieces)
-        ]);
-
-        const stageHeads = Array.from({ length: 8 }, (_, index) => {
-          const stage = stageByNumber.get(index + 1);
-          const date = stage?.tanggal_laundry ? shortDate(stage.tanggal_laundry) : '—';
-          return `Tahap ${index + 1}\n${date}`;
-        });
-
-        autoTable(doc, {
-          startY: 36,
-          head: [['No', 'Nama santri', ...stageHeads, 'Total\nBerat', 'Total\nPakaian']],
-          body,
-          theme: 'grid',
-          margin: { left, right, top: 36, bottom: 18 },
-          tableWidth: contentWidth,
-          showHead: 'everyPage',
-          rowPageBreak: 'avoid',
-          styles: {
-            font: 'helvetica',
-            fontSize: 5.2,
-            cellPadding: 0.72,
-            overflow: 'linebreak',
-            textColor: [32, 43, 54],
-            lineColor: [166, 178, 190],
-            lineWidth: 0.12,
-            valign: 'middle',
-            minCellHeight: 6.5,
-            fillColor: false
-          },
-          headStyles: {
-            fillColor: [20, 52, 80],
-            textColor: [255, 255, 255],
-            lineColor: [20, 52, 80],
-            lineWidth: 0.16,
-            fontStyle: 'bold',
-            halign: 'center',
-            fontSize: 5.35,
-            minCellHeight: 8.6,
-            cellPadding: 0.8
-          },
-          columnStyles: {
-            0: { cellWidth: 7, halign: 'center' },
-            1: { cellWidth: 44, halign: 'left' },
-            2: { cellWidth: 22.5, halign: 'center' },
-            3: { cellWidth: 22.5, halign: 'center' },
-            4: { cellWidth: 22.5, halign: 'center' },
-            5: { cellWidth: 22.5, halign: 'center' },
-            6: { cellWidth: 22.5, halign: 'center' },
-            7: { cellWidth: 22.5, halign: 'center' },
-            8: { cellWidth: 22.5, halign: 'center' },
-            9: { cellWidth: 22.5, halign: 'center' },
-            10: { cellWidth: 23, halign: 'center' },
-            11: { cellWidth: 23, halign: 'center' }
-          },
-          didParseCell: data => {
-            if (data.section === 'body' && data.row.index === body.length - 1) {
-              data.cell.styles.fontStyle = 'bold';
-              data.cell.styles.fillColor = [232, 239, 246];
-              data.cell.styles.textColor = [20, 52, 80];
-              data.cell.styles.minCellHeight = 7.2;
-            }
-          },
-          willDrawPage: () => {
-            // Header dan watermark selalu diulang, termasuk halaman lanjutan kamar yang sama.
-            drawRoomHeader(level, room);
-          }
-        });
-      }
-    }
+    doc.text(subtitle, pageWidth / 2, 43.8, { align: 'center' });
+    doc.setFont('times', 'normal');
+    doc.setFontSize(9);
+    doc.text(info, margin, 51);
+    doc.text(`Periode ${number}  |  ${stages.length} tahap  |  ${rangeText}`, pageWidth - margin, 51, { align: 'right' });
   }
 
-  const pageCount = doc.getNumberOfPages();
-  for (let page = 1; page <= pageCount; page++) {
+  const tableStyle = {
+    theme: 'grid',
+    margin: { left: margin, right: margin, top: tableTop, bottom: 17 },
+    showHead: 'everyPage',
+    showFoot: 'lastPage',
+    rowPageBreak: 'avoid',
+    styles: { font: 'times', fontSize: 9, textColor: ink, lineColor: line, lineWidth: 0.15, valign: 'middle', cellPadding: 1.6 },
+    headStyles: { fillColor: navy, textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center' },
+    footStyles: { fillColor: [232, 235, 240], textColor: ink, fontStyle: 'bold', halign: 'center', lineColor: line, lineWidth: 0.15 }
+  };
+
+  const groupKey = row => JSON.stringify([row.jenjang_nama_snapshot || 'Jenjang belum diisi', row.kamar_nama_snapshot || 'Kamar belum diisi']);
+  const groups = [...new Set(records.map(groupKey))].map(k => {
+    const [level, room] = JSON.parse(k);
+    return { level, room, rows: records.filter(row => groupKey(row) === k) };
+  }).sort((a, b) => a.level.localeCompare(b.level, 'id') || a.room.localeCompare(b.room, 'id', { numeric: true }));
+
+  // Halaman 1: ringkasan seluruh kamar.
+  const all = total(records);
+  autoTable(doc, {
+    ...tableStyle,
+    head: [['No', 'Jenjang', 'Kamar', 'Jumlah santri', 'Total berat', 'Total pakaian (potong)']],
+    body: groups.length
+      ? groups.map((g, i) => { const t = total(g.rows); return [i + 1, g.level, g.room, new Set(g.rows.map(studentKey)).size, kgText(t), pcsText(t)]; })
+      : [[{ content: 'Belum ada catatan laundry pada periode ini.', colSpan: 6, styles: { halign: 'center' } }]],
+    foot: [[{ content: 'TOTAL KESELURUHAN', colSpan: 3 }, new Set(records.map(studentKey)).size, kgText(all), pcsText(all)]],
+    columnStyles: { 0: { halign: 'center', cellWidth: 14 }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'center' } },
+    willDrawPage: () => header('RINGKASAN PER KAMAR', 'Seluruh jenjang dan kamar')
+  });
+
+  // Tanda tangan di bawah ringkasan.
+  let y = doc.lastAutoTable.finalY + 10;
+  if (y > 160) { doc.addPage(); header('LEMBAR PENGESAHAN', ''); y = 62; }
+  doc.setFont('times', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(...ink);
+  doc.text(`Tanggal cetak: ${printed}`, 230, y, { align: 'center' });
+  doc.text('Mengetahui,', 65, y + 6, { align: 'center' });
+  doc.text(doc.splitTextToSize(safePdfText(settings.jabatan_direktur || 'Direktur'), 90), 65, y + 11, { align: 'center' });
+  doc.text('Petugas Laundry', 230, y + 11, { align: 'center' });
+  const director = safePdfText(settings.nama_direktur);
+  doc.setFont('times', 'bold');
+  doc.text(director || '(..............................................)', 65, y + 34, { align: 'center' });
+  doc.text('(..............................................)', 230, y + 34, { align: 'center' });
+
+  // Rincian per kamar: jumlah kolom tahap mengikuti periode.
+  const nameWidth = stages.length > 8 ? 42 : 52;
+  const stageWidth = stages.length ? (contentWidth - 8 - nameWidth - 38) / stages.length : 0;
+  const columnStyles = { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: nameWidth } };
+  stages.forEach((_, i) => { columnStyles[i + 2] = { cellWidth: stageWidth, halign: 'center' }; });
+  columnStyles[stages.length + 2] = { cellWidth: 19, halign: 'center' };
+  columnStyles[stages.length + 3] = { cellWidth: 19, halign: 'center' };
+  const detailSize = stages.length > 10 ? 6.6 : stages.length > 8 ? 7.2 : 8;
+
+  for (const group of groups) {
+    const students = [...new Set(group.rows.map(studentKey))]
+      .map(id => group.rows.filter(row => studentKey(row) === id))
+      .sort((a, b) => String(a[0].santri_nama_snapshot).localeCompare(String(b[0].santri_nama_snapshot), 'id'));
+    const forStage = (rows, stage) => rows.filter(row => stageById.get(row.tahap_id) === Number(stage.nomor_tahap));
+    const roomTotal = total(group.rows);
+    doc.addPage();
+    autoTable(doc, {
+      ...tableStyle,
+      styles: { ...tableStyle.styles, fontSize: detailSize, cellPadding: 0.9 },
+      head: [['No', 'Nama santri',
+        ...stages.map(s => `Tahap ${s.nomor_tahap}\n${shortDate(s.tanggal_laundry)}`),
+        'Total berat', 'Total potong']],
+      body: students.map((rows, i) => {
+        const t = total(rows);
+        return [i + 1, safePdfText(rows[0].santri_nama_snapshot || 'Tanpa nama'),
+          ...stages.map(s => cellText(forStage(rows, s))), kgText(t), pcsText(t)];
+      }),
+      foot: [[{ content: 'TOTAL KAMAR', colSpan: 2 },
+        ...stages.map(s => cellText(forStage(group.rows, s))), kgText(roomTotal), pcsText(roomTotal)]],
+      columnStyles,
+      willDrawPage: () => header('RINCIAN PER KAMAR', `Jenjang: ${group.level}   |   Kamar: ${group.room}`)
+    });
+  }
+
+  const pages = doc.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
     doc.setPage(page);
-    drawFooter(page, pageCount);
+    doc.setDrawColor(...navy);
+    doc.setLineWidth(0.25);
+    doc.line(margin, 198, pageWidth - margin, 198);
+    doc.setFont('times', 'italic');
+    doc.setFontSize(8);
+    doc.setTextColor(...grey);
+    const note = records.some(r => r.jumlah_pakaian === null || r.jumlah_pakaian === undefined)
+      ? '  |  * sebagian catatan lama tanpa jumlah pakaian' : '';
+    doc.text(`SILAS - dicetak ${printed}  |  ptg = potong${note}`, margin, 203);
+    doc.text(`Halaman ${page} dari ${pages}`, pageWidth - margin, 203, { align: 'right' });
   }
 
-  doc.save(`SILAS-Rekap-Laundry-Periode-${periodNumber}.pdf`);
+  doc.save(`SILAS-Rekap-Laundry-Periode-${number}.pdf`);
 }
 async function imageUrlToDataUrl(url) {
   const response = await fetch(url);

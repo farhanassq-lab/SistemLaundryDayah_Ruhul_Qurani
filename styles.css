@@ -4378,3 +4378,13 @@ body:not([data-role="admin"]):not([data-role="petugas"]) :is([data-view="input"]
 @media (max-width: 850px) {
   body.app-authenticated #toastContainer { bottom: calc(var(--silas-tab-height) + 8px) !important; }
 }
+
+/* SILAS 07: alat data santri, pencarian catatan, dialog edit */
+.tool-panel{padding:18px 20px;margin-bottom:14px}.tool-panel summary{cursor:pointer;font-weight:800;color:#1d4378}.tool-panel[open] summary{margin-bottom:12px}
+.tool-panel .field{margin:12px 0}.inline-form{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.inline-form input,.inline-form select{flex:1 1 180px;width:auto}
+.master-level{border-top:1px solid #e5ebf3;padding:12px 0}.master-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.master-rooms{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.room-chip{border:1px solid #ccdef4;background:#f4f8ff;color:#1d4378;border-radius:20px;padding:7px 12px;font-size:12px}
+.import-errors{color:#991b1b;font-size:12px;max-height:180px;overflow:auto}
+.record-tools{padding:0 18px 12px}.record-tools input{width:100%;max-width:340px}
+.edit-dialog{border:0;border-radius:16px;padding:22px;width:min(420px,calc(100vw - 28px));box-shadow:0 24px 60px #0f172a40}.edit-dialog::backdrop{background:#0f172a99}.edit-dialog select,.edit-dialog input{width:100%}
+.inline-form input,.inline-form select{min-width:0;min-height:44px;padding:10px 12px;border:1px solid #ccdef4;border-radius:10px;background:#fff;font:inherit;font-size:14px}

@@ -1,3 +1,9 @@
+## Pembaruan 07: tahap tambahan, laporan baru, edit catatan, jenjang & kamar, impor Excel
+
+1. Cadangkan database.
+2. Di Supabase SQL Editor, jalankan `sql/07_tahap_edit_kamar.sql` (setelah SQL 06).
+3. Ganti di GitHub Pages: `sistem.html`, `app.js`, `styles.css`, dan tambahkan `kelola.js`.
+
 # SILAS | Laundry Santri Dayah Ruhul Qur’ani
 
 Paket revisi untuk situs statis SILAS dan proyek Supabase yang sudah menjalankan SILAS. `index.html` membuka aplikasi di `sistem.html`. Halaman publik tersedia di `landing.html`.
