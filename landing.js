@@ -6,14 +6,12 @@
     card.setAttribute('aria-pressed', String(card.getAttribute('aria-pressed') !== 'true'));
   }));
 
-  const copy = document.getElementById('copyLink');
-  copy.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(copy.dataset.link);
-      copy.textContent = 'Tautan tersalin ✓';
-    } catch {
-      window.prompt('Salin tautan ini:', copy.dataset.link);
-    }
+  const aamiin = document.getElementById('aamiin');
+  aamiin.addEventListener('click', () => {
+    aamiin.textContent = 'Jazakumullahu khairan';
+    aamiin.classList.remove('terkirim');
+    void aamiin.offsetWidth;
+    aamiin.classList.add('terkirim');
   });
 
   const items = document.querySelectorAll('.reveal');
