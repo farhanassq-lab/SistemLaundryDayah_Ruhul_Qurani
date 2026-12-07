@@ -4388,3 +4388,24 @@ body:not([data-role="admin"]):not([data-role="petugas"]) :is([data-view="input"]
 .record-tools{padding:0 18px 12px}.record-tools input{width:100%;max-width:340px}
 .edit-dialog{border:0;border-radius:16px;padding:22px;width:min(420px,calc(100vw - 28px));box-shadow:0 24px 60px #0f172a40}.edit-dialog::backdrop{background:#0f172a99}.edit-dialog select,.edit-dialog input{width:100%}
 .inline-form input,.inline-form select{min-width:0;min-height:44px;padding:10px 12px;border:1px solid #ccdef4;border-radius:10px;background:#fff;font:inherit;font-size:14px}
+
+/* SILAS: formulir input ringkas dan formal */
+#view-input .input-layout{grid-template-columns:minmax(0,640px)!important;justify-content:center}
+#view-input .quick-form{padding:0!important;overflow:visible;background:#fff!important;border:1px solid #c9d6e8!important;border-radius:14px!important}
+.quick-form::before,.quick-form::after{display:none!important}
+.quick-head{background:#14365c;padding:16px 20px;border-radius:13px 13px 0 0;text-align:center}
+#view-input .quick-head h2{margin:0;color:#fff!important;font-size:17px;letter-spacing:.02em}#view-input .quick-head p{margin:4px 0 0;color:#d5e3f5!important;font-size:12px}
+.quick-form form{padding:18px 20px 20px}
+.stage-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;margin-bottom:16px;border:1px solid #c9d6e8;border-radius:10px;background:#f3f7fc}
+.stage-bar small,.last-saved small{display:block;font-size:11px;color:#556985}.stage-bar strong,.last-saved strong{display:block;font-size:13px;color:#14365c;margin-top:2px}
+#view-input .quick-form label{display:block;font-size:12px;font-weight:700;color:#14365c;margin-bottom:6px}
+#view-input .quick-form input,#view-input .quick-form select{width:100%;min-height:52px!important;border:1px solid #8ea4c2!important;border-radius:10px!important;background:#fff!important;font-size:16px!important;color:#10233f!important}
+#view-input .quick-form input:focus,#view-input .quick-form select:focus{border-color:#14365c!important;box-shadow:0 0 0 3px #14365c26!important}
+.student-line{margin:-8px 0 16px;padding:9px 14px;border-left:3px solid #14365c;background:#f3f7fc;font-size:13px;font-weight:700;color:#14365c}
+.quick-numbers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#view-input .quick-numbers input{text-align:center;font-size:22px!important;font-weight:800}
+#view-input .quick-save{width:100%;min-height:54px;justify-content:center;font-size:15px;border-radius:10px!important;background:#14365c!important}
+.quick-clear{display:block;margin:10px auto 0;min-height:36px;border:0;background:none;color:#556985;font-size:12px;text-decoration:underline}
+.last-saved{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid #dbe4f0}
+.done-tag{font-size:10px;font-weight:800;color:#8a4b00;background:#fff1d6;border-radius:20px;padding:4px 8px;white-space:nowrap}
+body #appShell #view-input .quick-form .quick-head p{color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important}

@@ -363,6 +363,19 @@ function wireEvents() {
     if (event.key === 'Escape') $('#studentSuggestions').classList.add('hidden');
   });
   $('#laundryForm').addEventListener('submit', onSaveLaundry);
+  $('#lastSaved').addEventListener('click', onLaundryRecordAction);
+  $('#changeStageBtn').addEventListener('click', () => setStagePicker($('#stagePicker').classList.contains('hidden')));
+  $('#inputStage').addEventListener('change', updateStageSummary);
+  $('#studentSearch').addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const found = $$('#studentSuggestions [data-student-id]');
+    if (state.selectedStudent) $('#weightInput').focus();
+    else if (found.length === 1) selectStudent(found[0].dataset.studentId);
+  });
+  $('#weightInput').addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); $('#piecesInput').focus(); }
+  });
 
   // Jumlah pakaian wajib diisi dengan bilangan bulat minimal 1 potong.
   const piecesInput = $('#piecesInput');
@@ -558,13 +571,37 @@ function populateAllSelects() {
   populateRoomSelect();
 }
 
+// Tahap bertanggal hari ini; jika tidak ada, tahap terakhir yang sudah lewat; jika belum ada, tahap pertama.
+function stageForToday(stages) {
+  const today = toLocalISODate(new Date());
+  const open = stages.filter(stage => stage.status !== 'selesai');
+  const list = [...(open.length ? open : stages)].sort((a, b) => a.tanggal_laundry.localeCompare(b.tanggal_laundry));
+  return list.filter(stage => stage.tanggal_laundry <= today).pop() || list[0];
+}
+
+function updateStageSummary() {
+  const period = state.periods.find(item => item.id === $('#inputPeriod').value);
+  const stage = state.stages.find(item => item.id === $('#inputStage').value);
+  $('#stageSummary').textContent = period && stage
+    ? `${periodLabel(period)} · Tahap ${stage.nomor_tahap} · ${weekdayLabel(stage.tanggal_laundry)}, ${shortDate(stage.tanggal_laundry)}${stage.status === 'selesai' ? ' · Ditutup' : ''}`
+    : 'Tahap belum tersedia';
+  if (!stage) setStagePicker(true);
+}
+
+function setStagePicker(open) {
+  $('#stagePicker').classList.toggle('hidden', !open);
+  $('#changeStageBtn').setAttribute('aria-expanded', String(open));
+  $('#changeStageBtn').textContent = open ? 'Selesai' : 'Ubah';
+}
+
 function populateStageSelect() {
   const periodId = $('#inputPeriod').value;
   const stages = state.stages.filter(stage => stage.periode_id === periodId).sort((a,b) => a.nomor_tahap - b.nomor_tahap);
   const oldValue = $('#inputStage').value;
   $('#inputStage').innerHTML = `<option value="">Pilih tahap</option>${stages.map(stage => `<option value="${stage.id}">Tahap ${stage.nomor_tahap} · ${escapeHtml(shortDate(stage.tanggal_laundry))}${stage.status === 'selesai' ? ' · Ditutup' : ''}</option>`).join('')}`;
   if (oldValue && stages.some(stage => stage.id === oldValue)) $('#inputStage').value = oldValue;
-  else if (stages.length) $('#inputStage').value = (stages.find(stage => stage.status === 'proses') || stages.find(stage => stage.status !== 'selesai') || stages[0]).id;
+  else if (stages.length) $('#inputStage').value = stageForToday(stages).id;
+  updateStageSummary();
   if (!stages.length) $('#stageRecordsBody').innerHTML = '<tr><td colspan="7" class="empty-cell">Belum ada tahap untuk periode ini. Buat tahap di menu Periode & tahap.</td></tr>'; 
 }
 
@@ -620,7 +657,8 @@ function onStudentSearch() {
     container.classList.remove('hidden');
     return;
   }
-  container.innerHTML = results.map(student => `<button type="button" class="suggestion-item" data-student-id="${student.id}"><span class="suggestion-avatar">${escapeHtml(initials(student.nama))}</span><span><strong>${escapeHtml(student.nama)}</strong><small>${escapeHtml(student.kamar?.jenjang?.nama || 'Jenjang belum ada')} · Kamar ${escapeHtml(student.kamar?.nama || '-')} ${student.nis ? `· NIS ${escapeHtml(student.nis)}` : ''}</small></span><span aria-hidden="true">›</span></button>`).join('');
+  const done = new Set((state.recordStageId === $('#inputStage').value ? state.records || [] : []).map(row => row.santri_id));
+  container.innerHTML = results.map(student => `<button type="button" class="suggestion-item" data-student-id="${student.id}"><span class="suggestion-avatar">${escapeHtml(initials(student.nama))}</span><span><strong>${escapeHtml(student.nama)}</strong><small>${escapeHtml(student.kamar?.jenjang?.nama || 'Jenjang belum ada')} · Kamar ${escapeHtml(student.kamar?.nama || '-')} ${student.nis ? `· NIS ${escapeHtml(student.nis)}` : ''}</small></span>${done.has(student.id) ? '<span class="done-tag">Sudah setor</span>' : '<span aria-hidden="true">›</span>'}</button>`).join('');
   container.classList.remove('hidden');
   container.querySelectorAll('[data-student-id]').forEach(button => button.addEventListener('click', () => selectStudent(button.dataset.studentId)));
 }
@@ -628,20 +666,27 @@ function onStudentSearch() {
 function selectStudent(studentId) {
   const student = state.santri.find(item => item.id === studentId && item.status_aktif && item.kamar);
   if (!student) return;
+  $('#studentSuggestions').classList.add('hidden');
+  const existing = state.recordStageId === $('#inputStage').value && (state.records || []).find(row => row.santri_id === student.id);
+  if (existing) {
+    const closed = state.stages.find(stage => stage.id === state.recordStageId)?.status === 'selesai';
+    showToast(`${student.nama} sudah setor pada tahap ini.`, 'warning');
+    $('#studentSearch').value = '';
+    if (state.role === 'admin' || !closed) kelola.openEdit(existing);
+    return;
+  }
   state.selectedStudent = student;
   $('#studentSearch').value = student.nama;
-  $('#studentSuggestions').classList.add('hidden');
-  const level = student.kamar?.jenjang?.nama || '-';
-  const room = student.kamar?.nama || '-';
-  $('#studentBio').innerHTML = `<div class="bio-top"><div class="bio-avatar">${escapeHtml(initials(student.nama))}</div><div><strong>${escapeHtml(student.nama)}</strong><small>${student.nis ? `NIS ${escapeHtml(student.nis)}` : 'NIS belum diisi'} · Santri aktif</small></div></div><div class="bio-grid"><div class="bio-item"><small>Jenjang</small><strong>${escapeHtml(level)}</strong></div><div class="bio-item"><small>Kamar</small><strong>${escapeHtml(room)}</strong></div></div>`;
+  $('#studentBio').textContent = `Kamar ${student.kamar?.nama || '-'} · ${student.kamar?.jenjang?.nama || '-'}${student.nis ? ` · NIS ${student.nis}` : ''}`;
   $('#studentBio').classList.remove('hidden');
+  $('#weightInput').focus();
 }
 
 async function onSaveLaundry(event) {
   event.preventDefault();
   hideMessage('#laundryMessage');
   const stageId = $('#inputStage').value;
-  const weight = Number($('#weightInput').value);
+  const weight = Number($('#weightInput').value.trim().replace(',', '.'));
   const piecesRaw = $('#piecesInput').value.trim();
   const pieces = piecesRaw === '' ? NaN : Number(piecesRaw);
   if (!stageId) return showMessage('#laundryMessage', 'Pilih periode dan tahap laundry terlebih dahulu.', 'error');
@@ -714,6 +759,9 @@ function renderRecords() {
   $('#stageTotals').textContent = `${fmtInt.format(all.length)} catatan · ${fmt.format(all.reduce((sum, row) => sum + Number(row.berat_kg || 0), 0))} kg`;
   $('#recordPageLabel').textContent = `Halaman ${state.recordPage + 1} dari ${pages}`;
   $('#recordPrev').disabled = state.recordPage === 0;
+  const last = all[0];
+  $('#lastSaved').classList.toggle('hidden', !last);
+  $('#lastSaved').innerHTML = last ? `<span><small>Catatan terakhir</small><strong>${escapeHtml(last.santri_nama_snapshot)} · ${fmt.format(Number(last.berat_kg))} kg · ${last.jumlah_pakaian === null ? '—' : fmtInt.format(last.jumlah_pakaian)} potong</strong></span>${canEdit ? `<button type="button" class="text-btn" data-edit-record="${escapeHtml(last.id)}">Edit</button>` : ''}` : '';
   $('#recordNext').disabled = state.recordPage >= pages - 1;
   const empty = !state.recordStageId ? 'Pilih tahap laundry.' : all.length ? 'Tidak ada catatan yang cocok.' : 'Belum ada catatan untuk tahap ini.';
   tbody.innerHTML = rows.length ? rows.map(row => `<tr><td><div class="person-cell"><span class="mini-avatar">${escapeHtml(initials(row.santri_nama_snapshot))}</span><span><strong>${escapeHtml(row.santri_nama_snapshot)}</strong></span></div></td><td>${escapeHtml(row.jenjang_nama_snapshot)}</td><td>${escapeHtml(row.kamar_nama_snapshot)}</td><td><strong>${fmt.format(Number(row.berat_kg))} kg</strong></td><td>${row.jumlah_pakaian === null ? '<span class="muted">—</span>' : fmtInt.format(row.jumlah_pakaian)}</td><td>${escapeHtml(new Date(row.created_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td><div class="table-actions">${canEdit ? `<button type="button" class="text-btn" data-edit-record="${escapeHtml(row.id)}">Edit</button>` : ''}${state.role === 'admin' ? `<button type="button" class="text-btn danger" data-delete-record="${escapeHtml(row.id)}" data-record-name="${escapeHtml(row.santri_nama_snapshot)}">Hapus</button>` : ''}</div></td></tr>`).join('') : `<tr><td colspan="7" class="empty-cell">${empty}</td></tr>`;
@@ -1614,7 +1662,7 @@ async function onGenerateReport(event) {
         .in('tahap_id', stageIds).order('santri_nama_snapshot').order('id'));
     }
     await createMonthlyPdf(period, stages, records);
-    showMessage('#reportMessage', 'PDF lanskap berhasil dibuat dan diunduh.', 'success');
+    showMessage('#reportMessage', 'Laporan per kamar berhasil dibuat dan diunduh.', 'success');
     showToast('Laporan PDF berhasil dibuat.', 'success');
   } catch (error) {
     console.error(error);
@@ -1639,161 +1687,178 @@ function addPdfLogo(doc, dataUrl, x, y, w, h, fallbackLabel) {
   doc.text(lines, x+w/2, y+h/2, {align:'center', baseline:'middle'});
 }
 
+// Logo berlatar putih dibuat tembus pandang agar menyatu dengan kertas krem.
+async function removeWhiteBackground(dataUrl) {
+  if (!dataUrl) return null;
+  const image = new Image();
+  image.src = dataUrl;
+  try { await image.decode(); } catch { return null; }
+  const scale = Math.min(1, 900 / image.naturalWidth);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(image.naturalWidth * scale);
+  canvas.height = Math.round(image.naturalHeight * scale);
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    if (Math.min(pixels.data[i], pixels.data[i + 1], pixels.data[i + 2]) > 225) pixels.data[i + 3] = 0;
+  }
+  context.putImageData(pixels, 0, 0);
+  return canvas.toDataURL('image/png');
+}
+
+// Laporan per kamar bergaya ketikan mesin tik.
 async function createMonthlyPdf(period, stages, records) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const pageWidth = 297, margin = 12, contentWidth = pageWidth - margin * 2, tableTop = 55;
+  const pageWidth = 297, margin = 10, contentWidth = pageWidth - margin * 2, center = pageWidth / 2, tableTop = 58;
   const settings = state.reportSettings || {};
-  const rqLogo = settings.logo_dayah_data || state.defaultDayahLogoData || null;
-  const budLogo = settings.logo_laundry_data || null;
+  let defaultLogo = null;
+  if (!settings.logo_laundry_data) {
+    try { defaultLogo = await imageUrlToDataUrl('./assets/landing/logo-bud-rq.jpg'); } catch (error) { console.warn('Logo BUD RQ tidak dapat dimuat', error); }
+  }
+  const logo = await removeWhiteBackground(settings.logo_laundry_data || defaultLogo);
   const dayah = safePdfText(settings.nama_dayah || 'Dayah Ruhul Qur’ani');
   const title = safePdfText(settings.judul_laporan || 'REKAPITULASI LAUNDRY SANTRI').toLocaleUpperCase('id-ID');
   const number = Number(period?.nomor_periode || 0);
-  const printed = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   const dates = stages.map(s => s.tanggal_laundry).filter(Boolean).sort();
-  const rangeText = dates.length ? `${dateLabel(dates[0])} s.d. ${dateLabel(dates[dates.length - 1])}` : 'Jadwal belum diatur';
-  const navy = [22, 45, 74], ink = [25, 30, 38], grey = [100, 108, 118], line = [150, 158, 168];
+  const rangeText = dates.length ? `${dateLabel(dates[0])} - ${dateLabel(dates[dates.length - 1])}` : 'Jadwal belum diatur';
+  const ink = [25, 25, 25], faded = [95, 95, 95], navy = [31, 56, 100];
+  const site = 'https://farhanassq-lab.github.io/SistemLaundryDayah_Ruhul_Qurani';
   const stageById = new Map(stages.map(s => [s.id, Number(s.nomor_tahap)]));
 
   doc.setProperties({ title: `${title} - Periode ${number}`, author: dayah, creator: 'SILAS' });
 
-  const blank = () => ({ kg: 0, pieces: 0, known: 0, missing: 0, count: 0 });
-  const add = (sum, row) => {
+  const missing = row => row.jumlah_pakaian === null || row.jumlah_pakaian === undefined;
+  const total = rows => rows.reduce((sum, row) => {
     sum.kg += Number(row.berat_kg || 0);
-    sum.count += 1;
-    if (row.jumlah_pakaian === null || row.jumlah_pakaian === undefined) sum.missing += 1;
+    if (missing(row)) sum.missing += 1;
     else { sum.pieces += Number(row.jumlah_pakaian); sum.known += 1; }
     return sum;
-  };
-  const total = rows => rows.reduce(add, blank());
-  const kgText = sum => `${fmt.format(sum.kg)} kg`;
-  const pcsText = sum => `${sum.known ? fmtInt.format(sum.pieces) : '—'}${sum.missing ? '*' : ''}`;
-  const cellText = rows => rows.length ? `${kgText(total(rows))}\n${pcsText(total(rows))} ptg` : '—';
+  }, { kg: 0, pieces: 0, known: 0, missing: 0 });
+  const kgText = sum => fmt.format(sum.kg);
+  const pcsText = sum => `${sum.known ? fmtInt.format(sum.pieces) : '-'}${sum.missing ? '*' : ''}`;
+  const cellPair = rows => rows.length ? [kgText(total(rows)), pcsText(total(rows))] : ['-', '-'];
   const studentKey = row => row.santri_id || row.santri_nama_snapshot;
 
-  // Kop surat, judul, dan keterangan laporan.
-  function header(subtitle, info) {
-    addPdfLogo(doc, rqLogo, margin, 7, 20, 20, 'LOGO\nRQ');
-    addPdfLogo(doc, budLogo, pageWidth - margin - 20, 7, 20, 20, 'LOGO\nBUD RQ');
-    doc.setTextColor(...navy);
-    doc.setFont('times', 'bold');
-    doc.setFontSize(17);
-    doc.text(dayah.toLocaleUpperCase('id-ID'), pageWidth / 2, 14, { align: 'center', maxWidth: 220 });
-    doc.setFont('times', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(...ink);
-    const address = safePdfText(settings.alamat);
-    const contact = safePdfText(settings.kontak);
-    if (address) doc.text(doc.splitTextToSize(address, 220)[0], pageWidth / 2, 20, { align: 'center' });
-    if (contact) doc.text(contact, pageWidth / 2, 24.5, { align: 'center', maxWidth: 220 });
-    doc.setDrawColor(...navy);
-    doc.setLineWidth(0.9);
-    doc.line(margin, 30, pageWidth - margin, 30);
-    doc.setLineWidth(0.25);
-    doc.line(margin, 31.4, pageWidth - margin, 31.4);
+  const write = (text, x, y, size, style = 'normal', options = { align: 'center' }, color = ink) => {
+    doc.setFont('courier', style);
+    doc.setFontSize(size);
+    doc.setTextColor(...color);
+    doc.text(text, x, y, options);
+  };
+  const rule = (y, width = 0.5) => {
+    doc.setDrawColor(...ink);
+    doc.setLineWidth(width);
+    doc.line(margin, y, pageWidth - margin, y);
+  };
 
-    doc.setFont('times', 'bold');
-    doc.setFontSize(12.5);
-    doc.text(title, pageWidth / 2, 38.5, { align: 'center', maxWidth: contentWidth });
-    doc.setFontSize(10);
-    doc.text(subtitle, pageWidth / 2, 43.8, { align: 'center' });
-    doc.setFont('times', 'normal');
-    doc.setFontSize(9);
-    doc.text(info, margin, 51);
-    doc.text(`Periode ${number}  |  ${stages.length} tahap  |  ${rangeText}`, pageWidth - margin, 51, { align: 'right' });
+  // Watermark digambar paling awal sehingga berada di belakang tulisan dan tabel.
+  function watermark() {
+    if (!logo) return;
+    const size = doc.getImageProperties(logo);
+    const width = 120, height = width * size.height / size.width;
+    doc.saveGraphicsState();
+    doc.setGState(new doc.GState({ opacity: 0.1 }));
+    doc.addImage(logo, 'PNG', center - width / 2, 124 - height / 2, width, height, 'logo-bud', 'FAST');
+    doc.restoreGraphicsState();
   }
 
-  const tableStyle = {
-    theme: 'grid',
-    margin: { left: margin, right: margin, top: tableTop, bottom: 17 },
-    showHead: 'everyPage',
-    showFoot: 'lastPage',
-    rowPageBreak: 'avoid',
-    styles: { font: 'times', fontSize: 9, textColor: ink, lineColor: line, lineWidth: 0.15, valign: 'middle', cellPadding: 1.6 },
-    headStyles: { fillColor: navy, textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center' },
-    footStyles: { fillColor: [232, 235, 240], textColor: ink, fontStyle: 'bold', halign: 'center', lineColor: line, lineWidth: 0.15 }
-  };
+  function header(group) {
+    watermark();
+    if (logo) {
+      const size = doc.getImageProperties(logo);
+      const scale = Math.min(48 / size.width, 18 / size.height);
+      doc.addImage(logo, 'PNG', center - size.width * scale / 2, 7, size.width * scale, size.height * scale, 'logo-bud', 'FAST');
+    }
+    write('UNIT LAUNDRY SANTRI', center, 28, 10, 'bold');
+    write(dayah.toLocaleUpperCase('id-ID'), center, 32.8, 12.5, 'bold');
+    const address = [safePdfText(settings.alamat), safePdfText(settings.kontak)].filter(Boolean).join('  |  ');
+    if (address) write(doc.splitTextToSize(address, 240)[0], center, 36.8, 8, 'normal', { align: 'center' }, faded);
+    rule(39.2, 0.7);
+    rule(40.3, 0.2);
+
+    write(`${title} - PERIODE ${number}`, center, 47, 11.5, 'bold');
+    if (!group) return;
+    write(`Jenjang : ${group.level}`, margin, 55, 9.5, 'bold', {});
+    write(`Kamar : ${group.room}`, pageWidth - margin, 55, 9.5, 'bold', { align: 'right' });
+  }
 
   const groupKey = row => JSON.stringify([row.jenjang_nama_snapshot || 'Jenjang belum diisi', row.kamar_nama_snapshot || 'Kamar belum diisi']);
   const groups = [...new Set(records.map(groupKey))].map(k => {
     const [level, room] = JSON.parse(k);
     return { level, room, rows: records.filter(row => groupKey(row) === k) };
-  }).sort((a, b) => a.level.localeCompare(b.level, 'id') || a.room.localeCompare(b.room, 'id', { numeric: true }));
+  }).sort((a, b) => a.room.localeCompare(b.room, 'id', { numeric: true }) || a.level.localeCompare(b.level, 'id'));
 
-  // Halaman 1: ringkasan seluruh kamar.
-  const all = total(records);
-  autoTable(doc, {
-    ...tableStyle,
-    head: [['No', 'Jenjang', 'Kamar', 'Jumlah santri', 'Total berat', 'Total pakaian (potong)']],
-    body: groups.length
-      ? groups.map((g, i) => { const t = total(g.rows); return [i + 1, g.level, g.room, new Set(g.rows.map(studentKey)).size, kgText(t), pcsText(t)]; })
-      : [[{ content: 'Belum ada catatan laundry pada periode ini.', colSpan: 6, styles: { halign: 'center' } }]],
-    foot: [[{ content: 'TOTAL KESELURUHAN', colSpan: 3 }, new Set(records.map(studentKey)).size, kgText(all), pcsText(all)]],
-    columnStyles: { 0: { halign: 'center', cellWidth: 14 }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'center' } },
-    willDrawPage: () => header('RINGKASAN PER KAMAR', 'Seluruh jenjang dan kamar')
+  if (!groups.length) {
+    header(null);
+    write(`Belum ada catatan laundry pada Periode ${number}.`, center, 75, 11);
+  }
+
+  const nameWidth = stages.length > 8 ? 40 : 48;
+  const totalWidth = 15;
+  const subWidth = (contentWidth - 7 - nameWidth - totalWidth * 2) / Math.max(stages.length * 2, 1);
+  const pieceLabel = stages.length > 8 ? 'Ptg' : 'Potong';
+  const lastColumn = stages.length * 2 + 3;
+  const columnStyles = { 0: { cellWidth: 7, halign: 'center' }, 1: { cellWidth: nameWidth } };
+  stages.forEach((_, i) => {
+    columnStyles[i * 2 + 2] = { cellWidth: subWidth, halign: 'center', fontStyle: 'bold' };
+    columnStyles[i * 2 + 3] = { cellWidth: subWidth, halign: 'center', textColor: navy };
   });
+  columnStyles[lastColumn - 1] = { cellWidth: totalWidth, halign: 'center', fontStyle: 'bold' };
+  columnStyles[lastColumn] = { cellWidth: totalWidth, halign: 'center', fontStyle: 'bold', textColor: navy };
+  const fontSize = stages.length > 10 ? 6.6 : stages.length > 8 ? 7.2 : 8;
+  const middle = { halign: 'center', valign: 'middle' };
 
-  // Tanda tangan di bawah ringkasan.
-  let y = doc.lastAutoTable.finalY + 10;
-  if (y > 160) { doc.addPage(); header('LEMBAR PENGESAHAN', ''); y = 62; }
-  doc.setFont('times', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(...ink);
-  doc.text(`Tanggal cetak: ${printed}`, 230, y, { align: 'center' });
-  doc.text('Mengetahui,', 65, y + 6, { align: 'center' });
-  doc.text(doc.splitTextToSize(safePdfText(settings.jabatan_direktur || 'Direktur'), 90), 65, y + 11, { align: 'center' });
-  doc.text('Petugas Laundry', 230, y + 11, { align: 'center' });
-  const director = safePdfText(settings.nama_direktur);
-  doc.setFont('times', 'bold');
-  doc.text(director || '(..............................................)', 65, y + 34, { align: 'center' });
-  doc.text('(..............................................)', 230, y + 34, { align: 'center' });
-
-  // Rincian per kamar: jumlah kolom tahap mengikuti periode.
-  const nameWidth = stages.length > 8 ? 42 : 52;
-  const stageWidth = stages.length ? (contentWidth - 8 - nameWidth - 38) / stages.length : 0;
-  const columnStyles = { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: nameWidth } };
-  stages.forEach((_, i) => { columnStyles[i + 2] = { cellWidth: stageWidth, halign: 'center' }; });
-  columnStyles[stages.length + 2] = { cellWidth: 19, halign: 'center' };
-  columnStyles[stages.length + 3] = { cellWidth: 19, halign: 'center' };
-  const detailSize = stages.length > 10 ? 6.6 : stages.length > 8 ? 7.2 : 8;
-
-  for (const group of groups) {
+  groups.forEach((group, index) => {
+    if (index) doc.addPage();
     const students = [...new Set(group.rows.map(studentKey))]
       .map(id => group.rows.filter(row => studentKey(row) === id))
       .sort((a, b) => String(a[0].santri_nama_snapshot).localeCompare(String(b[0].santri_nama_snapshot), 'id'));
     const forStage = (rows, stage) => rows.filter(row => stageById.get(row.tahap_id) === Number(stage.nomor_tahap));
-    const roomTotal = total(group.rows);
-    doc.addPage();
     autoTable(doc, {
-      ...tableStyle,
-      styles: { ...tableStyle.styles, fontSize: detailSize, cellPadding: 0.9 },
-      head: [['No', 'Nama santri',
-        ...stages.map(s => `Tahap ${s.nomor_tahap}\n${shortDate(s.tanggal_laundry)}`),
-        'Total berat', 'Total potong']],
+      startY: tableTop,
+      theme: 'grid',
+      margin: { left: margin, right: margin, top: tableTop, bottom: 15 },
+      showHead: 'everyPage',
+      rowPageBreak: 'avoid',
+      styles: { font: 'courier', fontSize, textColor: ink, fillColor: false, lineColor: [140, 140, 140], lineWidth: 0.15, valign: 'middle', cellPadding: { top: 0.9, bottom: 0.9, left: 0.4, right: 0.4 } },
+      headStyles: { fillColor: false, textColor: ink, fontStyle: 'bold', halign: 'center', lineColor: ink, lineWidth: 0.25 },
+      columnStyles,
+      head: [
+        [{ content: 'No', rowSpan: 2, styles: middle }, { content: 'Nama Santri', rowSpan: 2, styles: middle },
+          ...stages.map(s => ({ content: `Tahap ${s.nomor_tahap}\n${shortDate(s.tanggal_laundry)}`, colSpan: 2 })),
+          { content: 'TOTAL', colSpan: 2, styles: middle }],
+        [...stages.flatMap(() => ['Kg', { content: pieceLabel, styles: { textColor: navy } }]), 'Kg', { content: pieceLabel, styles: { textColor: navy } }]
+      ],
       body: students.map((rows, i) => {
         const t = total(rows);
         return [i + 1, safePdfText(rows[0].santri_nama_snapshot || 'Tanpa nama'),
-          ...stages.map(s => cellText(forStage(rows, s))), kgText(t), pcsText(t)];
+          ...stages.flatMap(s => cellPair(forStage(rows, s))), kgText(t), pcsText(t)];
       }),
-      foot: [[{ content: 'TOTAL KAMAR', colSpan: 2 },
-        ...stages.map(s => cellText(forStage(group.rows, s))), kgText(roomTotal), pcsText(roomTotal)]],
-      columnStyles,
-      willDrawPage: () => header('RINCIAN PER KAMAR', `Jenjang: ${group.level}   |   Kamar: ${group.room}`)
+      willDrawPage: () => header(group),
+      // Garis tebal pemisah antartahap supaya pasangan Kg dan Potong tidak tertukar.
+      didDrawCell: data => {
+        if (data.column.index >= 2 && data.column.index % 2 === 0) {
+          doc.setDrawColor(...ink);
+          doc.setLineWidth(0.45);
+          doc.line(data.cell.x, data.cell.y, data.cell.x, data.cell.y + data.cell.height);
+        }
+      }
     });
-  }
+  });
 
   const pages = doc.getNumberOfPages();
+  const note = records.some(missing) ? '  |  * catatan lama tanpa jumlah pakaian' : '';
   for (let page = 1; page <= pages; page++) {
     doc.setPage(page);
-    doc.setDrawColor(...navy);
-    doc.setLineWidth(0.25);
-    doc.line(margin, 198, pageWidth - margin, 198);
-    doc.setFont('times', 'italic');
-    doc.setFontSize(8);
-    doc.setTextColor(...grey);
-    const note = records.some(r => r.jumlah_pakaian === null || r.jumlah_pakaian === undefined)
-      ? '  |  * sebagian catatan lama tanpa jumlah pakaian' : '';
-    doc.text(`SILAS - dicetak ${printed}  |  ptg = potong${note}`, margin, 203);
-    doc.text(`Halaman ${page} dari ${pages}`, pageWidth - margin, 203, { align: 'right' });
+    doc.setDrawColor(...ink);
+    doc.setLineWidth(0.2);
+    doc.line(margin, 197, pageWidth - margin, 197);
+    write(`Kg = berat  |  Potong/Ptg = jumlah pakaian${note}`, margin, 201, 7, 'normal', {}, faded);
+    write(`Halaman ${page} dari ${pages}`, pageWidth - margin, 201, 7, 'normal', { align: 'right' }, faded);
+    write('Dicetak melalui web SILAS - Sistem Informasi Laundry Santri', center, 201, 7, 'normal', { align: 'center' }, faded);
+    doc.setTextColor(...navy);
+    doc.textWithLink(site.replace('https://', ''), center - doc.getTextWidth(site.replace('https://', '')) / 2, 204.5, { url: site });
   }
 
   doc.save(`SILAS-Rekap-Laundry-Periode-${number}.pdf`);

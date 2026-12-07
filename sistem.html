@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#172554">
   <meta name="description" content="SILAS — Sistem Informasi Laundry Santri Dayah">
   <title>SILAS — Laundry Santri Dayah</title>
-  <link rel="stylesheet" href="./styles.css?v=20261207">
+  <link rel="stylesheet" href="./styles.css?v=20261207h">
 </head>
 <body>
   <div id="configWarning" class="config-warning hidden">
@@ -97,18 +97,21 @@
       </section>
 
       <section id="view-input" class="view-section hidden">
-        <div class="page-heading"><div><p class="eyebrow">PENCATATAN</p><h1>Input laundry</h1><p class="muted">Ketik nama santri. Jenjang dan kamar akan muncul otomatis.</p></div></div>
+        <div class="page-heading"><div><p class="eyebrow">PENCATATAN</p><h1>Input laundry</h1><p class="muted">Pilih nama santri, isi berat dan jumlah pakaian, lalu simpan.</p></div></div>
         <div class="input-layout">
-          <article class="panel form-panel">
-            <div class="panel-heading"><div><h2>Catatan baru</h2><p class="muted">Pilih periode dan tahap, lalu catat santri.</p></div><span class="pill pill-blue">Input cepat</span></div>
+          <article class="panel form-panel quick-form">
+            <header class="quick-head"><h2>Formulir Setoran Laundry</h2><p>Berat dan jumlah pakaian wajib diisi.</p></header>
             <form id="laundryForm">
-              <div class="form-row two-col"><div class="field"><label for="inputPeriod">Periode</label><select id="inputPeriod" required><option value="">Pilih periode</option></select></div><div class="field"><label for="inputStage">Tahap laundry</label><select id="inputStage" required><option value="">Pilih tahap</option></select></div></div>
-              <div class="field autocomplete-field"><label for="studentSearch">Nama atau NIS</label><input id="studentSearch" type="search" autocomplete="off" placeholder="Ketik nama atau NIS…" required><div id="studentSuggestions" class="suggestions hidden"></div><small class="field-help">Hanya santri aktif yang memiliki kamar ditampilkan.</small></div>
-              <div id="studentBio" class="bio-card hidden"></div>
-              <div class="form-row two-col"><div class="field"><label for="weightInput">Berat laundry (kg) <span class="required">*</span></label><input id="weightInput" type="number" min="0.01" max="9999" step="0.01" inputmode="decimal" placeholder="Contoh: 3.5" required><small class="field-help">Harus lebih dari 0 kg.</small></div><div class="field"><label for="piecesInput">Jumlah pakaian (potong)</label><input id="piecesInput" type="number" min="1" max="100000" step="1" inputmode="numeric" required></div></div>
+              <div class="stage-bar"><div><small>Tahap yang dicatat</small><strong id="stageSummary">Memuat…</strong></div><button id="changeStageBtn" type="button" class="text-btn" aria-expanded="false" aria-controls="stagePicker">Ubah</button></div>
+              <div id="stagePicker" class="form-row two-col hidden"><div class="field"><label for="inputPeriod">Periode</label><select id="inputPeriod" required><option value="">Pilih periode</option></select></div><div class="field"><label for="inputStage">Tahap laundry</label><select id="inputStage" required><option value="">Pilih tahap</option></select></div></div>
+              <div class="field autocomplete-field"><label for="studentSearch">Nama santri atau NIS <span class="required">*</span></label><input id="studentSearch" type="search" autocomplete="off" enterkeyhint="next" placeholder="Ketik minimal 2 huruf" required><div id="studentSuggestions" class="suggestions hidden"></div></div>
+              <div id="studentBio" class="student-line hidden" role="status"></div>
+              <div class="quick-numbers"><div class="field"><label for="weightInput">Berat (kg) <span class="required">*</span></label><input id="weightInput" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="0" required></div><div class="field"><label for="piecesInput">Jumlah (potong) <span class="required">*</span></label><input id="piecesInput" type="number" min="1" max="100000" step="1" inputmode="numeric" enterkeyhint="done" placeholder="0" required></div></div>
               <div id="laundryMessage" class="inline-message hidden" role="status"></div>
-              <div class="form-actions"><button type="reset" class="btn btn-light">Bersihkan</button><button id="saveLaundryBtn" type="submit" class="btn btn-primary">Simpan catatan <span>→</span></button></div>
+              <button id="saveLaundryBtn" type="submit" class="btn btn-primary quick-save">Simpan catatan</button>
+              <button type="reset" class="quick-clear">Kosongkan formulir</button>
             </form>
+            <div id="lastSaved" class="last-saved hidden" role="status"></div>
           </article>
 
         </div>
@@ -144,13 +147,13 @@
       </section>
 
       <section id="view-laporan" class="view-section hidden">
-        <div class="page-heading"><div><p class="eyebrow">REKAPITULASI</p><h1>Laporan laundry</h1><p class="muted">PDF A4 lanskap: ringkasan per kamar, rincian tiap kamar, dan kolom tanda tangan.</p></div></div>
+        <div class="page-heading"><div><p class="eyebrow">REKAPITULASI</p><h1>Laporan laundry</h1><p class="muted">PDF A4 lanskap per kamar bergaya ketikan, dengan logo BUD RQ dan watermark.</p></div></div>
         <article class="panel issue-entry-card">
           <div class="issue-entry-icon">⚠</div>
           <div class="issue-entry-copy"><strong>Ada pakaian hilang, rusak, tertukar, atau kurang bersih?</strong><p class="muted">Buat laporan beserta foto bukti dan siapkan pesan untuk grup WhatsApp laundry.</p></div>
           <button class="btn btn-primary" type="button" data-goto="masalah">Lihat laporan masalah</button>
         </article>
-        <div class="report-layout"><article class="panel form-panel"><div class="panel-heading"><div><h2>Buat laporan periode</h2><p class="muted">Kolom tahap mengikuti jumlah tahap pada periode yang dipilih.</p></div><div class="report-icon">▤</div></div><form id="reportForm"><div class="field"><label for="reportPeriod">Pilih periode *</label><select id="reportPeriod" required><option value="">Pilih periode</option></select></div><p id="reportSummary" class="notice-box" role="status"></p><div class="report-includes"><strong>Isi laporan</strong><div>✓ Kop surat dapat diedit melalui Pengaturan</div><div>✓ Logo Laundry di kiri dan logo Dayah di kanan</div><div>✓ Berat dan jumlah pakaian pada setiap Tahap 1–8</div><div>✓ Satu kamar per halaman; kamar ramai dilanjutkan di halaman berikutnya</div><div>✓ Rekap jenjang → kamar → santri dalam satu PDF</div></div><div id="reportMessage" class="inline-message hidden" role="status"></div><button class="btn btn-primary btn-wide" type="submit">Buat dan unduh PDF <span>↓</span></button></form></article><aside class="panel helper-panel"><div class="helper-icon">▤</div><h3>Rekap otomatis</h3><p class="muted">Data dikelompokkan berdasarkan jenjang dan kamar yang tersimpan saat laundry dicatat. Perpindahan kamar di masa depan tidak mengubah riwayat lama.</p><div class="notice-box"><strong>Jumlah pakaian wajib diisi</strong><p>Setiap pencatatan baru harus memuat minimal 1 potong. Catatan lama yang belum memiliki jumlah pakaian akan ditandai dan tidak ikut dijumlahkan.</p></div></aside></div>
+        <div class="report-layout"><article class="panel form-panel"><div class="panel-heading"><div><h2>Buat laporan periode</h2><p class="muted">Kolom tahap mengikuti jumlah tahap pada periode yang dipilih.</p></div><div class="report-icon">▤</div></div><form id="reportForm"><div class="field"><label for="reportPeriod">Pilih periode *</label><select id="reportPeriod" required><option value="">Pilih periode</option></select></div><p id="reportSummary" class="notice-box" role="status"></p><div class="report-includes"><strong>Isi laporan</strong><div>✓ Kop resmi dengan logo BUD RQ</div><div>✓ Kolom Kg dan Potong terpisah di setiap tahap</div><div>✓ Satu kamar per halaman</div><div>✓ Watermark logo BUD RQ</div></div><div id="reportMessage" class="inline-message hidden" role="status"></div><button class="btn btn-primary btn-wide" type="submit">Buat dan unduh PDF <span>↓</span></button></form></article><aside class="panel helper-panel"><div class="helper-icon">▤</div><h3>Rekap otomatis</h3><p class="muted">Data dikelompokkan berdasarkan jenjang dan kamar yang tersimpan saat laundry dicatat. Perpindahan kamar di masa depan tidak mengubah riwayat lama.</p><div class="notice-box"><strong>Jumlah pakaian wajib diisi</strong><p>Setiap pencatatan baru harus memuat minimal 1 potong. Catatan lama yang belum memiliki jumlah pakaian akan ditandai dan tidak ikut dijumlahkan.</p></div></aside></div>
       </section>
 
       <section id="view-masalah" class="view-section hidden">
@@ -278,7 +281,7 @@
       <section id="view-pengaturan" class="view-section hidden">
         <div class="page-heading"><div><p class="eyebrow">KONFIGURASI</p><h1>Pengaturan laporan</h1><p class="muted">Atur kop surat, identitas dayah, dan logo yang muncul pada PDF lanskap.</p></div></div>
         <article class="panel form-panel settings-panel">
-          <div class="panel-heading"><div><h2>Identitas kop surat</h2><p class="muted">Logo Laundry BUD_RQ tampil di kiri, logo Dayah tampil di kanan.</p></div><span class="pill pill-blue">PDF A4 Lanskap</span></div>
+          <div class="panel-heading"><div><h2>Identitas kop surat</h2><p class="muted">Logo Laundry BUD RQ tampil di tengah kop dan sebagai watermark.</p></div><span class="pill pill-blue">PDF A4 Lanskap</span></div>
           <form id="reportSettingsForm">
             <div class="settings-logo-grid">
               <div class="settings-logo-card"><div class="settings-logo-preview" id="laundryLogoPreview"><span>Logo Laundry</span></div><div class="field"><label for="laundryLogoFile">Logo Laundry BUD_RQ · kiri</label><input id="laundryLogoFile" type="file" accept="image/png,image/jpeg"><small class="field-help">PNG/JPG, maksimal 1 MB. Logo bisa diganti kapan saja.</small></div><button type="button" id="clearLaundryLogoBtn" class="btn btn-light btn-sm">Hapus logo laundry</button></div>
@@ -331,6 +334,6 @@
     <div class="form-actions"><button id="editCancel" type="button" class="btn btn-light">Batal</button><button id="editSave" type="submit" class="btn btn-primary">Simpan</button></div>
   </form></dialog>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
-  <script type="module" src="./app.js?v=20261207"></script>
+  <script type="module" src="./app.js?v=20261207h"></script>
 </body>
 </html>
