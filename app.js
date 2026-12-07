@@ -1707,6 +1707,48 @@ async function removeWhiteBackground(dataUrl) {
   return canvas.toDataURL('image/png');
 }
 
+// QR halaman pengenalan: https://farhanassq-lab.github.io/SistemLaundryDayah_Ruhul_Qurani/landing.html
+// Bila alamat web berubah, kode ini harus dibuat ulang.
+const LANDING_QR = [
+  '1111111000101110101110010011101111111',
+  '1000001000000110011011000101101000001',
+  '1011101011101111100011101010101011101',
+  '1011101010101000110110101110101011101',
+  '1011101010011111111010110010101011101',
+  '1000001011111010000010100001101000001',
+  '1111111010101010101010101010101111111',
+  '0000000010111110101111010011000000000',
+  '1011111001011101001100101111101111100',
+  '1111100001010001111111010011111101010',
+  '0011011110001000001001101101011001111',
+  '1000110110101000100011000011100010001',
+  '0011011111011100110000111110011010111',
+  '0100010101010100110101010010100100010',
+  '0000011110110101110011101011010111011',
+  '1001010001111011011111010010110110001',
+  '1101101000001101100110111110011010111',
+  '0000010100001011001110010010111101110',
+  '0000111011011011111001000001101100011',
+  '1101100011111001000001010011111000001',
+  '0101011000010101010100111101011011000',
+  '0011100110000000100110111000110001000',
+  '1100001011011011001011001101101111011',
+  '0110110011110111100001111001000110000',
+  '1111001100100000001100101111111010110',
+  '1111100110010001100111011100110100000',
+  '1000001100111010000001100011001101011',
+  '1001100001101100101111101011000010011',
+  '1000011111010000010100111110111111110',
+  '0000000010100001111110010001100011000',
+  '1111111000011111110000100000101010111',
+  '1000001011100001111111001010100011011',
+  '1011101011011000100100101111111110111',
+  '1011101010100111001101010101011011001',
+  '1011101011111011100010001011100000011',
+  '1000001000111111000111010001111010001',
+  '1111111011000111010000011110011010111',
+];
+
 // Laporan per kamar bergaya ketikan mesin tik.
 async function createMonthlyPdf(period, stages, records) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -1723,7 +1765,7 @@ async function createMonthlyPdf(period, stages, records) {
   const dates = stages.map(s => s.tanggal_laundry).filter(Boolean).sort();
   const rangeText = dates.length ? `${dateLabel(dates[0])} - ${dateLabel(dates[dates.length - 1])}` : 'Jadwal belum diatur';
   const ink = [25, 25, 25], faded = [95, 95, 95], navy = [31, 56, 100];
-  const site = 'https://farhanassq-lab.github.io/SistemLaundryDayah_Ruhul_Qurani';
+  const site = 'https://farhanassq-lab.github.io/SistemLaundryDayah_Ruhul_Qurani/landing.html';
   const stageById = new Map(stages.map(s => [s.id, Number(s.nomor_tahap)]));
 
   doc.setProperties({ title: `${title} - Periode ${number}`, author: dayah, creator: 'SILAS' });
@@ -1763,6 +1805,17 @@ async function createMonthlyPdf(period, stages, records) {
     doc.restoreGraphicsState();
   }
 
+  // QR digambar sebagai kotak vektor agar tetap tajam saat dicetak.
+  function qrCode(x, y, size) {
+    const cell = size / LANDING_QR.length;
+    doc.setFillColor(0, 0, 0);
+    LANDING_QR.forEach((row, r) => [...row].forEach((bit, c) => {
+      if (bit === '1') doc.rect(x + c * cell, y + r * cell, cell + 0.02, cell + 0.02, 'F');
+    }));
+    doc.link(x, y, size, size, { url: site });
+    write('Pindai: kenali SILAS', x + size / 2, y + size + 3.4, 7, 'normal', { align: 'center' }, faded);
+  }
+
   function header(group) {
     watermark();
     if (logo) {
@@ -1770,6 +1823,7 @@ async function createMonthlyPdf(period, stages, records) {
       const scale = Math.min(48 / size.width, 18 / size.height);
       doc.addImage(logo, 'PNG', center - size.width * scale / 2, 7, size.width * scale, size.height * scale, 'logo-bud', 'FAST');
     }
+    qrCode(pageWidth - margin - 23, 8, 23);
     write('UNIT LAUNDRY SANTRI', center, 28, 10, 'bold');
     write(dayah.toLocaleUpperCase('id-ID'), center, 32.8, 12.5, 'bold');
     const address = [safePdfText(settings.alamat), safePdfText(settings.kontak)].filter(Boolean).join('  |  ');
